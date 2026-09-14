@@ -4,5 +4,15 @@ export { useTrack, useIdentify } from './events';
 export { FireFlag } from './FireFlag';
 
 export type { FireProviderProps } from './context';
-export type { UseFlagOptions, UseFlagDecisionResult } from './types';
-export type { FireFlagProps } from './FireFlag';
+export type {
+  FlagsContext,
+  FlagDecision,
+  TrackPayload,
+  IdentifyTraits,
+  FireIdentity,
+  FireProviderContext,
+  UseFlagOptions,
+  UseFlagDecisionResult,
+  FireFlagRenderProps,
+  FireFlagProps,
+} from './types';
