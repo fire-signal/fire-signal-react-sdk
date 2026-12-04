@@ -5,9 +5,6 @@ import type { FlagDecision, FlagsContext, UseFlagDecisionResult, UseFlagOptions 
 const EMPTY_CONTEXT: FlagsContext = {};
 const EMPTY_OPTIONS: UseFlagOptions = {};
 
-const decisionCache = new Map<string, FlagDecision<unknown>>();
-const inFlightCache = new Map<string, Promise<FlagDecision<unknown>>>();
-
 function stableSerialize(value: unknown): string {
   if (value === null || value === undefined) return String(value);
   if (typeof value !== 'object') return JSON.stringify(value);
@@ -43,8 +40,8 @@ export function useFlagDecision<T = unknown>(
   const [loading, setLoading] = useState(() => !!provider && enabled);
   const [error, setError] = useState<Error | undefined>(undefined);
   const [decision, setDecision] = useState<FlagDecision<T> | undefined>(() => {
-    if (!requestKey) return undefined;
-    return decisionCache.get(requestKey) as FlagDecision<T> | undefined;
+    if (!provider || !requestKey) return undefined;
+    return provider.decisionCache.get(requestKey) as FlagDecision<T> | undefined;
   });
 
   // Keep latest values in refs - never in deps
@@ -66,7 +63,7 @@ export function useFlagDecision<T = unknown>(
       return;
     }
 
-    const cached = decisionCache.get(requestKey) as FlagDecision<T> | undefined;
+    const cached = provider.decisionCache.get(requestKey) as FlagDecision<T> | undefined;
     if (cached) {
       setters.current.setDecision(cached);
       setters.current.setLoading(false);
@@ -85,7 +82,8 @@ export function useFlagDecision<T = unknown>(
       return;
     }
 
-    const cached = decisionCache.get(requestKey) as FlagDecision<T> | undefined;
+    const providerCtx = providerRef.current;
+    const cached = providerCtx.decisionCache.get(requestKey) as FlagDecision<T> | undefined;
     if (cached) {
       setters.current.setDecision((prev) => (prev === cached ? prev : cached));
       setters.current.setLoading(false);
@@ -96,15 +94,15 @@ export function useFlagDecision<T = unknown>(
     setters.current.setLoading((prev) => (prev ? prev : true));
     setters.current.setError(undefined);
 
-    let request = inFlightCache.get(requestKey) as Promise<FlagDecision<T>> | undefined;
+    let request = providerCtx.inFlightCache.get(requestKey) as Promise<FlagDecision<T>> | undefined;
     if (!request) {
-      request = evaluateWithProvider<T>(providerRef.current, flag, contextRef.current);
-      inFlightCache.set(requestKey, request as Promise<FlagDecision<unknown>>);
+      request = evaluateWithProvider<T>(providerCtx, flag, contextRef.current);
+      providerCtx.inFlightCache.set(requestKey, request as Promise<FlagDecision<unknown>>);
     }
 
     request
       .then((result) => {
-        decisionCache.set(requestKey, result as FlagDecision<unknown>);
+        providerCtx.decisionCache.set(requestKey, result as FlagDecision<unknown>);
         if (!cancelled) {
           setters.current.setDecision((prev) => (prev === result ? prev : result));
         }
@@ -113,7 +111,7 @@ export function useFlagDecision<T = unknown>(
         if (!cancelled) setters.current.setError(err instanceof Error ? err : new Error(String(err)));
       })
       .finally(() => {
-        inFlightCache.delete(requestKey);
+        providerCtx.inFlightCache.delete(requestKey);
         if (!cancelled) setters.current.setLoading(false);
       });
 
@@ -122,13 +120,14 @@ export function useFlagDecision<T = unknown>(
 
   const refetch = useCallback(() => {
     if (!providerRef.current || !requestKey) return Promise.resolve();
-    inFlightCache.delete(requestKey);
-    decisionCache.delete(requestKey);
+    const providerCtx = providerRef.current;
+    providerCtx.inFlightCache.delete(requestKey);
+    providerCtx.decisionCache.delete(requestKey);
     setters.current.setLoading(true);
     setters.current.setError(undefined);
-    return evaluateWithProvider<T>(providerRef.current, flag, contextRef.current)
+    return evaluateWithProvider<T>(providerCtx, flag, contextRef.current)
       .then((result) => {
-        decisionCache.set(requestKey, result as FlagDecision<unknown>);
+        providerCtx.decisionCache.set(requestKey, result as FlagDecision<unknown>);
         setters.current.setDecision(result);
       })
       .catch((err) => setters.current.setError(err instanceof Error ? err : new Error(String(err))))

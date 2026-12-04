@@ -38,6 +38,8 @@ export type FireProviderProps = {
   publishableKey: string;
   host?: string;
   strictPlatformProvider?: boolean;
+  /** Request timeout in milliseconds. @default 10000 */
+  timeoutMs?: number;
   user?: FireIdentity;
   company?: FireIdentity;
   traits?: Record<string, unknown>;

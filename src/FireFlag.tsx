@@ -1,23 +1,6 @@
 import { Fragment } from 'react';
-import type { ReactNode } from 'react';
 import { useFlagDecision } from './hooks';
-import type { FlagsContext } from './types';
-import type { UseFlagOptions } from './types';
-
-export type FireFlagProps<T = unknown> = {
-  flag: string;
-  context?: FlagsContext;
-  options?: UseFlagOptions;
-  fallback?: ReactNode;
-  children: (decision: {
-    key: string;
-    enabled: boolean;
-    variantKey?: string;
-    value?: T;
-    reason?: string;
-    fetchedAt: string;
-  }) => ReactNode;
-};
+import type { FireFlagProps } from './types';
 
 export function FireFlag<T = unknown>({
   flag,

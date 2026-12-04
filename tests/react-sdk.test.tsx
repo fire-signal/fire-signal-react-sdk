@@ -93,6 +93,38 @@ function DisabledProbe() {
   );
 }
 
+function IsolationProbe({ flag }: { flag: string }) {
+  const { value } = useVariantValue<string>(flag);
+  return <span data-testid="iso-value">{value || 'none'}</span>;
+}
+
+function TrackErrorProbe() {
+  const track = useTrack();
+  const [outcome, setOutcome] = React.useState<boolean | undefined>(undefined);
+  React.useEffect(() => {
+    track('event.fail').then(setOutcome);
+  }, [track]);
+  return <span data-testid="track-outcome">{String(outcome)}</span>;
+}
+
+function IdentifyErrorProbe() {
+  const identify = useIdentify();
+  const [outcome, setOutcome] = React.useState<boolean | undefined>(undefined);
+  React.useEffect(() => {
+    identify('user_1').then(setOutcome);
+  }, [identify]);
+  return <span data-testid="identify-outcome">{String(outcome)}</span>;
+}
+
+function TrackTimeoutProbe() {
+  const track = useTrack();
+  const [outcome, setOutcome] = React.useState<boolean | undefined>(undefined);
+  React.useEffect(() => {
+    track('event.timeout').then(setOutcome);
+  }, [track]);
+  return <span data-testid="timeout-outcome">{String(outcome)}</span>;
+}
+
 describe('@fire-signal/react-sdk', () => {
   beforeEach(() => {
     fetchMock.mockReset();
@@ -327,5 +359,103 @@ describe('@fire-signal/react-sdk', () => {
       'http://localhost:2001/v1/flags/evaluate',
       expect.anything()
     );
+  });
+
+  it('does not leak decisions across provider instances (SSR safety)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          results: {
+            'f.isolation': { enabled: true, value: 'A' },
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          results: {
+            'f.isolation': { enabled: true, value: 'B' },
+          },
+        })
+      );
+
+    const first = render(
+      <FireProvider publishableKey="fp_pub_123" host="http://localhost:2001">
+        <IsolationProbe flag="f.isolation" />
+      </FireProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('iso-value').textContent).toBe('A');
+    });
+
+    first.unmount();
+
+    render(
+      <FireProvider publishableKey="fp_pub_123" host="http://localhost:2001">
+        <IsolationProbe flag="f.isolation" />
+      </FireProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('iso-value').textContent).toBe('B');
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('useTrack returns false on network error instead of throwing', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+
+    render(
+      <FireProvider publishableKey="fp_pub_123" host="http://localhost:2001">
+        <TrackErrorProbe />
+      </FireProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('track-outcome').textContent).toBe('false');
+    });
+  });
+
+  it('useIdentify returns false on network error instead of throwing', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+
+    render(
+      <FireProvider publishableKey="fp_pub_123" host="http://localhost:2001">
+        <IdentifyErrorProbe />
+      </FireProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('identify-outcome').textContent).toBe('false');
+    });
+  });
+
+  it('useTrack aborts request after timeout', async () => {
+    const hangingFetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        })
+    );
+    fetchMock.mockImplementation(hangingFetch);
+
+    render(
+      <FireProvider
+        publishableKey="fp_pub_123"
+        host="http://localhost:2001"
+        timeoutMs={20}
+      >
+        <TrackTimeoutProbe />
+      </FireProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('timeout-outcome').textContent).toBe('false');
+    });
   });
 });
