@@ -11,6 +11,11 @@ updates:
       # One PR per week for all non-breaking updates; majors stay separate
       minor-and-patch:
         update-types: ['minor', 'patch']
+    ignore:
+      # TS 7 (Go compiler) drops the classic JS API; tsup's .d.ts build
+      # (rollup-plugin-dts) crashes on it. Revisit when tsup supports TS 7.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: 'github-actions'
     directory: '/'
